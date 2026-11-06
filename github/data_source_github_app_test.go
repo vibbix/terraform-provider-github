@@ -28,6 +28,9 @@ data "github_app" "test" {
 					Config: config,
 					ConfigStateChecks: []statecheck.StateCheck{
 						statecheck.ExpectKnownValue("data.github_app.test", tfjsonpath.New("name"), knownvalue.StringExact("GitHub Actions")),
+						statecheck.ExpectKnownValue("data.github_app.test", tfjsonpath.New("client_id"), knownvalue.NotNull()),
+						statecheck.ExpectKnownValue("data.github_app.test", tfjsonpath.New("permissions").AtMapKey("metadata"), knownvalue.StringExact("read")),
+						statecheck.ExpectKnownValue("data.github_app.test", tfjsonpath.New("events"), knownvalue.NotNull()),
 					},
 				},
 			},
