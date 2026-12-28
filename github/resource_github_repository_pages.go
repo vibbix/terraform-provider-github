@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/google/go-github/v92/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/customdiff"
@@ -203,7 +203,7 @@ func resourceGithubRepositoryPagesCreate(ctx context.Context, d *schema.Resource
 	})
 
 	if cnameOK || publicOKExists || httpsEnforcedExists {
-		update := &github.PagesUpdate{}
+		update := github.UpdatePagesRequest{}
 
 		if cnameOK {
 			update.CNAME = new(cname.(string))
@@ -314,7 +314,7 @@ func resourceGithubRepositoryPagesUpdate(ctx context.Context, d *schema.Resource
 	owner := meta.name // TODO: Add owner support // d.Get("owner").(string)
 	repoName := d.Get("repository").(string)
 
-	update := &github.PagesUpdate{}
+	update := github.UpdatePagesRequest{}
 
 	// Sending a null value for `cname` will remove the custom domain in the API, so we make sure to only send the value if it's changed.
 	if d.HasChange("cname") {

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/google/go-github/v92/github"
+	"github.com/google/go-github/v94/github"
 )
 
 func Test_resourceGithubEMUGroupMappingStateUpgradeV1(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/go-github/v92/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/logging"
 	"github.com/shurcooL/githubv4"
 	"golang.org/x/oauth2"
@@ -120,7 +120,7 @@ func (c *Config) NewRESTClient(client *http.Client) (*github.Client, error) {
 		pathSuffix = GHESRESTAPIPath
 	}
 
-	return github.NewClient(github.WithHTTPClient(client), github.WithURLs(new(c.BaseURL.JoinPath(pathSuffix).String()), nil))
+	return github.NewClient(github.WithTransport(client.Transport), github.WithURLs(new(c.BaseURL.JoinPath(pathSuffix).String()), nil))
 }
 
 // Deprecated: This is no longer required as [configureProviderMeta] is now used to configure the provider meta parameter with the necessary clients and owner information. Use [configureProviderMeta] instead.

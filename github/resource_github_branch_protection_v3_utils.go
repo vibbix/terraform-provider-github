@@ -8,12 +8,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/google/go-github/v92/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
-func buildProtectionRequest(d *schema.ResourceData) (*github.ProtectionRequest, error) {
-	req := &github.ProtectionRequest{
+func buildProtectionRequest(d *schema.ResourceData) (*github.UpdateBranchProtectionRequest, error) {
+	req := &github.UpdateBranchProtectionRequest{
 		EnforceAdmins:                  d.Get("enforce_admins").(bool),
 		RequiredConversationResolution: new(d.Get("require_conversation_resolution").(bool)),
 	}
@@ -50,13 +50,13 @@ func flattenAndSetRequiredStatusChecks(d *schema.ResourceData, protection *githu
 
 		// TODO: Remove once contexts is fully deprecated.
 		// Flatten contexts
-		for _, c := range *rsc.Contexts {
+		for _, c := range rsc.Contexts {
 			// Parse into contexts
 			contexts = append(contexts, c)
 		}
 
 		// Flatten checks
-		for _, chk := range *rsc.Checks {
+		for _, chk := range rsc.Checks {
 			// Parse into checks
 			if chk.AppID != nil {
 				checks = append(checks, fmt.Sprintf("%s:%d", chk.Context, *chk.AppID))
@@ -242,13 +242,13 @@ func flattenAndSetRestrictions(d *schema.ResourceData, protection *github.Protec
 	return d.Set("restrictions", []any{})
 }
 
-func expandRequiredStatusChecks(d *schema.ResourceData) (*github.RequiredStatusChecks, error) {
+func expandRequiredStatusChecks(d *schema.ResourceData) (*github.ProtectionRequiredStatusChecksRequest, error) {
 	if v, ok := d.GetOk("required_status_checks"); ok {
 		vL := v.([]any)
 		if len(vL) > 1 {
 			return nil, errors.New("cannot specify required_status_checks more than one time")
 		}
-		rsc := new(github.RequiredStatusChecks)
+		rsc := new(github.ProtectionRequiredStatusChecksRequest)
 
 		for _, v := range vL {
 			// List can only have one item, safe to early return here
@@ -318,7 +318,7 @@ func expandRequiredStatusChecks(d *schema.ResourceData) (*github.RequiredStatusC
 				})
 			}
 			// Assign after looping both checks and contexts
-			rsc.Checks = &rscChecks
+			rsc.Checks = rscChecks
 		}
 		return rsc, nil
 	}

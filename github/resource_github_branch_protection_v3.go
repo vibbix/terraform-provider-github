@@ -7,7 +7,7 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/google/go-github/v92/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
@@ -244,7 +244,7 @@ func resourceGithubBranchProtectionV3Create(d *schema.ResourceData, meta any) er
 		orgName,
 		repoName,
 		branch,
-		protectionRequest,
+		*protectionRequest,
 	)
 	if err != nil {
 		return err
@@ -372,7 +372,7 @@ func resourceGithubBranchProtectionV3Update(d *schema.ResourceData, meta any) er
 		orgName,
 		repoName,
 		branch,
-		protectionRequest,
+		*protectionRequest,
 	)
 	if err != nil {
 		return err

@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/google/go-github/v92/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 )
 
-type createTestRepositoryOptionsFunc func(*github.Repository)
+type createTestRepositoryOptionsFunc func(*github.CreateRepositoryRequest)
 
 func mustCreateTestRepository(t *testing.T, f ...createTestRepositoryOptionsFunc) *github.Repository {
 	t.Helper()
@@ -18,14 +18,14 @@ func mustCreateTestRepository(t *testing.T, f ...createTestRepositoryOptionsFunc
 	randomID := acctest.RandString(testRandomIDLength)
 	name := fmt.Sprintf("%s%s", testResourcePrefix, randomID)
 
-	req := &github.Repository{
-		Name:     &name,
+	req := github.CreateRepositoryRequest{
+		Name:     name,
 		AutoInit: new(true),
 	}
 
 	for _, fn := range f {
 		if fn != nil {
-			fn(req)
+			fn(&req)
 		}
 	}
 
@@ -54,7 +54,7 @@ func mustCreateTestRepository(t *testing.T, f ...createTestRepositoryOptionsFunc
 func mustRenameTestRepository(t *testing.T, repo *github.Repository, newName string) {
 	t.Helper()
 
-	_, _, err := testAccConf.meta.v3client.Repositories.Edit(t.Context(), testAccConf.meta.name, repo.GetName(), &github.Repository{Name: &newName})
+	_, _, err := testAccConf.meta.v3client.Repositories.Update(t.Context(), testAccConf.meta.name, repo.GetName(), github.UpdateRepositoryRequest{Name: &newName})
 	if err != nil {
 		t.Fatalf("failed to rename test repository %s to %s: %v", repo.GetName(), newName, err)
 	}
@@ -63,7 +63,7 @@ func mustRenameTestRepository(t *testing.T, repo *github.Repository, newName str
 func mustArchiveTestRepository(t *testing.T, repo *github.Repository) {
 	t.Helper()
 
-	_, _, err := testAccConf.meta.v3client.Repositories.Edit(t.Context(), testAccConf.meta.name, repo.GetName(), &github.Repository{Archived: new(true)})
+	_, _, err := testAccConf.meta.v3client.Repositories.Update(t.Context(), testAccConf.meta.name, repo.GetName(), github.UpdateRepositoryRequest{Archived: new(true)})
 	if err != nil {
 		t.Fatalf("failed to archive test repository %s: %v", repo.GetName(), err)
 	}
@@ -157,7 +157,7 @@ func mustCreateTestRepositoryBranch(t *testing.T, repo *github.Repository) strin
 func mustCreateTestRepositoryBranchProtection(t *testing.T, repo *github.Repository, branch string) *github.Protection {
 	t.Helper()
 
-	protection, _, err := testAccConf.meta.v3client.Repositories.UpdateBranchProtection(t.Context(), testAccConf.meta.name, repo.GetName(), branch, &github.ProtectionRequest{})
+	protection, _, err := testAccConf.meta.v3client.Repositories.UpdateBranchProtection(t.Context(), testAccConf.meta.name, repo.GetName(), branch, github.UpdateBranchProtectionRequest{})
 	if err != nil {
 		t.Fatalf("failed to create branch protection for branch %s of test repository %s: %v", branch, repo.GetName(), err)
 	}

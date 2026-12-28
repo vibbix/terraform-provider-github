@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/google/go-github/v92/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/customdiff"
@@ -145,11 +145,11 @@ func resourceGithubBranchDefaultCreate(ctx context.Context, d *schema.ResourceDa
 			etag = ""
 		} else {
 			tflog.Debug(ctx, "Setting new default branch")
-			repository := &github.Repository{
+			updateReq := github.UpdateRepositoryRequest{
 				DefaultBranch: new(defaultBranch),
 			}
 
-			if _, resp, err := client.Repositories.Edit(ctx, owner, repoName, repository); err != nil {
+			if _, resp, err := client.Repositories.Update(ctx, owner, repoName, updateReq); err != nil {
 				return diag.FromErr(err)
 			} else {
 				etag = resp.Header.Get("ETag")
@@ -268,11 +268,11 @@ func resourceGithubBranchDefaultUpdate(ctx context.Context, d *schema.ResourceDa
 		}
 	} else {
 		tflog.Debug(ctx, "Setting new default branch", map[string]any{"owner": owner, "repository": repoName, "branch": defaultBranch, "resource_id": d.Id()})
-		repository := &github.Repository{
+		updateReq := github.UpdateRepositoryRequest{
 			DefaultBranch: new(defaultBranch),
 		}
 
-		if _, resp, err := client.Repositories.Edit(ctx, owner, repoName, repository); err != nil {
+		if _, resp, err := client.Repositories.Update(ctx, owner, repoName, updateReq); err != nil {
 			return diag.FromErr(err)
 		} else {
 			etag = resp.Header.Get("ETag")
