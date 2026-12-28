@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/customdiff"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -686,6 +686,63 @@ func expandCreateRepositoryRequest(repo *github.Repository) github.CreateReposit
 	}
 }
 
+// updateRepositoryRequest adds the fields GitHub accepts when updating a repository but go-github leaves out.
+type updateRepositoryRequest struct {
+	github.UpdateRepositoryRequest
+	HasDiscussions *bool `json:"has_discussions,omitempty"`
+	HasDownloads   *bool `json:"has_downloads,omitempty"`
+}
+
+func expandUpdateRepositoryRequest(repo *github.Repository) updateRepositoryRequest {
+	return updateRepositoryRequest{
+		Name:                      repo.Name,
+		Description:               repo.Description,
+		Homepage:                  repo.Homepage,
+		Private:                   repo.Private,
+		Visibility:                repo.Visibility,
+		SecurityAndAnalysis:       repo.SecurityAndAnalysis,
+		HasIssues:                 repo.HasIssues,
+		HasProjects:               repo.HasProjects,
+		HasWiki:                   repo.HasWiki,
+		HasPullRequests:           repo.HasPullRequests,
+		PullRequestCreationPolicy: repo.PullRequestCreationPolicy,
+		IsTemplate:                repo.IsTemplate,
+		DefaultBranch:             repo.DefaultBranch,
+		AllowSquashMerge:          repo.AllowSquashMerge,
+		AllowMergeCommit:          repo.AllowMergeCommit,
+		AllowRebaseMerge:          repo.AllowRebaseMerge,
+		AllowAutoMerge:            repo.AllowAutoMerge,
+		DeleteBranchOnMerge:       repo.DeleteBranchOnMerge,
+		AllowUpdateBranch:         repo.AllowUpdateBranch,
+		UseSquashPRTitleAsDefault: repo.UseSquashPRTitleAsDefault,
+		SquashMergeCommitTitle:    repo.SquashMergeCommitTitle,
+		SquashMergeCommitMessage:  repo.SquashMergeCommitMessage,
+		MergeCommitTitle:          repo.MergeCommitTitle,
+		MergeCommitMessage:        repo.MergeCommitMessage,
+		Archived:                  repo.Archived,
+		AllowForking:              repo.AllowForking,
+		WebCommitSignoffRequired:  repo.WebCommitSignoffRequired,
+		HasDiscussions:            repo.HasDiscussions,
+		HasDownloads:              repo.HasDownloads,
+	}
+}
+
+func updateRepository(ctx context.Context, client *github.Client, owner, repoName string, body updateRepositoryRequest) (*github.Repository, error) {
+	req, err := client.NewRequest(ctx, http.MethodPatch, fmt.Sprintf("repos/%s/%s", owner, repoName), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Set("Accept", "application/vnd.github.baptiste-preview+json, application/vnd.github.nebula-preview+json")
+
+	var repo *github.Repository
+	if _, err := client.Do(req, &repo); err != nil {
+		return nil, err
+	}
+
+	return repo, nil
+}
+
 func resourceGithubRepositoryCreate(ctx context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	client := meta.(*Owner).v3client
 
@@ -1001,7 +1058,7 @@ func resourceGithubRepositoryUpdate(ctx context.Context, d *schema.ResourceData,
 	owner := meta.(*Owner).name
 	ctx = context.WithValue(ctx, ctxId, d.Id())
 
-	repo, _, err := client.Repositories.Edit(ctx, owner, repoName, repoReq)
+	repo, err := updateRepository(ctx, client, owner, repoName, expandUpdateRepositoryRequest(repoReq))
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -1018,7 +1075,7 @@ func resourceGithubRepositoryUpdate(ctx context.Context, d *schema.ResourceData,
 			if pages == nil {
 				_, _, err = client.Repositories.EnablePages(ctx, owner, repoName, &github.Pages{Source: opts.Source, BuildType: opts.BuildType})
 			} else {
-				_, err = client.Repositories.UpdatePages(ctx, owner, repoName, opts)
+				_, err = client.Repositories.UpdatePages(ctx, owner, repoName, *opts)
 			}
 			if err != nil {
 				return diag.FromErr(err)
@@ -1057,7 +1114,7 @@ func resourceGithubRepositoryUpdate(ctx context.Context, d *schema.ResourceData,
 
 		log.Printf("[DEBUG] Updating repository visibility from %s to %s", repo.GetVisibility(), visibility)
 		_, err := retryUntilOK(ctx, func() (struct{}, bool, error) {
-			_, _, err := client.Repositories.Edit(ctx, owner, repoName, repoReq)
+			_, err := updateRepository(ctx, client, owner, repoName, expandUpdateRepositoryRequest(repoReq))
 			if err != nil {
 				if ghErr, ok := errors.AsType[*github.ErrorResponse](err); ok && ghErr.Response.StatusCode == http.StatusUnprocessableEntity {
 					// A template generation or other repository operation may still be running.
@@ -1097,7 +1154,7 @@ func resourceGithubRepositoryDelete(ctx context.Context, d *schema.ResourceData,
 			}
 			repoReq := resourceGithubRepositoryObject(d)
 			log.Printf("[DEBUG] Archiving repository on delete: %s/%s", owner, repoName)
-			_, _, err := client.Repositories.Edit(ctx, owner, repoName, repoReq)
+			_, err := updateRepository(ctx, client, owner, repoName, expandUpdateRepositoryRequest(repoReq))
 			return diag.FromErr(err)
 		}
 	}
@@ -1144,26 +1201,26 @@ func expandPages(input []any) *github.Pages {
 	return &github.Pages{Source: source, BuildType: buildType}
 }
 
-func expandPagesUpdate(input []any) *github.PagesUpdate {
+func expandPagesUpdate(input []any) *github.UpdatePagesRequest {
 	if len(input) == 0 || input[0] == nil {
 		return nil
 	}
 
 	pages := input[0].(map[string]any)
-	update := &github.PagesUpdate{}
+	update := &github.UpdatePagesRequest{}
 
-	// Only set the github.PagesUpdate CNAME field if the value is a non-empty string.
+	// Only set the github.UpdatePagesRequest CNAME field if the value is a non-empty string.
 	// Leaving the CNAME field unset will remove the custom domain.
 	if v, ok := pages["cname"].(string); ok && v != "" {
 		update.CNAME = new(v)
 	}
 
-	// Only set the github.PagesUpdate BuildType field if the value is a non-empty string.
+	// Only set the github.UpdatePagesRequest BuildType field if the value is a non-empty string.
 	if v, ok := pages["build_type"].(string); ok && v != "" {
 		update.BuildType = new(v)
 	}
 
-	// To update the GitHub Pages source, the github.PagesUpdate Source field
+	// To update the GitHub Pages source, the github.UpdatePagesRequest Source field
 	// must include the branch name and optionally the subdirectory /docs.
 	// e.g. "master" or "master /docs"
 	// This is only necessary if the BuildType is "legacy".

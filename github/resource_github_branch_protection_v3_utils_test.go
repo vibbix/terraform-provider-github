@@ -3,7 +3,7 @@ package github
 import (
 	"testing"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
@@ -74,7 +74,7 @@ func TestExpandRequiredStatusChecks(t *testing.T) {
 			}
 
 			got := map[string]*int64{}
-			for _, check := range *rsc.Checks {
+			for _, check := range rsc.Checks {
 				if _, ok := got[check.Context]; ok {
 					t.Fatalf("context %q sent more than once, GitHub rejects duplicates", check.Context)
 				}

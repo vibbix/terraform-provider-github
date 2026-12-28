@@ -1,12 +1,15 @@
 package github
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -1606,33 +1609,73 @@ func TestGithubRepositoryNameFailsValidationWithSpace(t *testing.T) {
 	}
 }
 
-func TestExpandCreateRepositoryRequest(t *testing.T) {
-	t.Parallel()
+// assertRepositoryFieldsMapped checks that every field req shares with [github.Repository] is copied by expand.
+func assertRepositoryFieldsMapped[T any](t *testing.T, expand func(*github.Repository) T) {
+	t.Helper()
 
 	repo := &github.Repository{CustomProperties: map[string]any{"team": "platform"}}
 	repoValue := reflect.ValueOf(repo).Elem()
-	reqType := reflect.TypeFor[github.CreateRepositoryRequest]()
-
-	for i := range reqType.NumField() {
-		field := repoValue.FieldByName(reqType.Field(i).Name)
-		if !field.IsValid() {
-			t.Fatalf("no repository field to map to %s", reqType.Field(i).Name)
-		}
+	for _, field := range repoValue.Fields() {
 		if field.Kind() == reflect.Pointer {
 			field.Set(reflect.New(field.Type().Elem()))
 		}
 	}
 	repo.Name = new("test-repo")
 
-	req := expandCreateRepositoryRequest(repo)
-	if req.Name != "test-repo" {
-		t.Errorf("got name %q, want %q", req.Name, "test-repo")
+	reqValue := reflect.ValueOf(expand(repo))
+	for _, field := range reflect.VisibleFields(reqValue.Type()) {
+		if field.Anonymous || !repoValue.FieldByName(field.Name).IsValid() {
+			continue
+		}
+		if reqValue.FieldByIndex(field.Index).IsZero() {
+			t.Errorf("field %s was not mapped", field.Name)
+		}
+	}
+}
+
+func TestExpandCreateRepositoryRequest(t *testing.T) {
+	t.Parallel()
+
+	assertRepositoryFieldsMapped(t, expandCreateRepositoryRequest)
+}
+
+func TestExpandUpdateRepositoryRequest(t *testing.T) {
+	t.Parallel()
+
+	assertRepositoryFieldsMapped(t, expandUpdateRepositoryRequest)
+}
+
+func TestUpdateRepository(t *testing.T) {
+	t.Parallel()
+
+	var method, path string
+	var body map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, path = r.Method, r.URL.Path
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("failed to decode request body: %v", err)
+		}
+		_, _ = w.Write([]byte(`{"name": "renamed"}`))
+	}))
+	defer server.Close()
+
+	client := mustCreateTestGitHubClient(t, server.URL+"/")
+	repo, err := updateRepository(t.Context(), client, "owner", "repo", expandUpdateRepositoryRequest(&github.Repository{
+		Name:           new("renamed"),
+		HasDiscussions: new(false),
+		HasDownloads:   new(true),
+	}))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
 
-	reqValue := reflect.ValueOf(req)
-	for i := range reqType.NumField() {
-		if reqValue.Field(i).IsZero() {
-			t.Errorf("field %s was not mapped", reqType.Field(i).Name)
-		}
+	if method != http.MethodPatch || path != "/repos/owner/repo" {
+		t.Errorf("got %s %s, want PATCH /repos/owner/repo", method, path)
+	}
+	if want := map[string]any{"name": "renamed", "has_discussions": false, "has_downloads": true}; !reflect.DeepEqual(body, want) {
+		t.Errorf("got body %v, want %v", body, want)
+	}
+	if repo.GetName() != "renamed" {
+		t.Errorf("got repository name %q, want %q", repo.GetName(), "renamed")
 	}
 }
