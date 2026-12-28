@@ -2,10 +2,11 @@ package github
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
-	"github.com/google/go-github/v92/github"
+	"github.com/google/go-github/v93/github"
 	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -367,7 +368,7 @@ resource "github_repository" "test" {
 		t.Parallel()
 		skipUnlessHasOrgs(t)
 
-		template := mustCreateTestRepository(t, func(r *github.Repository) {
+		template := mustCreateTestRepository(t, func(r *github.CreateRepositoryRequest) {
 			r.IsTemplate = new(true)
 		})
 
@@ -1602,5 +1603,36 @@ func TestGithubRepositoryNameFailsValidationWithSpace(t *testing.T) {
 	actualFailure := diags[0].Summary
 	if expectedFailure != actualFailure {
 		t.Error(fmt.Errorf("unexpected name validation failure; expected=%s; action=%s", expectedFailure, actualFailure))
+	}
+}
+
+func TestExpandCreateRepositoryRequest(t *testing.T) {
+	t.Parallel()
+
+	repo := &github.Repository{CustomProperties: map[string]any{"team": "platform"}}
+	repoValue := reflect.ValueOf(repo).Elem()
+	reqType := reflect.TypeFor[github.CreateRepositoryRequest]()
+
+	for i := range reqType.NumField() {
+		field := repoValue.FieldByName(reqType.Field(i).Name)
+		if !field.IsValid() {
+			t.Fatalf("no repository field to map to %s", reqType.Field(i).Name)
+		}
+		if field.Kind() == reflect.Pointer {
+			field.Set(reflect.New(field.Type().Elem()))
+		}
+	}
+	repo.Name = new("test-repo")
+
+	req := expandCreateRepositoryRequest(repo)
+	if req.Name != "test-repo" {
+		t.Errorf("got name %q, want %q", req.Name, "test-repo")
+	}
+
+	reqValue := reflect.ValueOf(req)
+	for i := range reqType.NumField() {
+		if reqValue.Field(i).IsZero() {
+			t.Errorf("field %s was not mapped", reqType.Field(i).Name)
+		}
 	}
 }
